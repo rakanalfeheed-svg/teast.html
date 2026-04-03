@@ -1,0 +1,444 @@
+<!DOCTYPE html>
+<html lang="ar" dir="ltr">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Thabat IT — Interactive Dashboard</title>
+  <meta name="description" content="Interactive IT dashboard for tickets, assets, and people — Thabat IT" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    :root{ --primary:#0EA5E9; --accent:#10B981 }
+    html{ font-family:system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif }
+    .btn{ padding:.5rem .75rem; border:1px solid #cbd5e1; border-radius:.6rem }
+    .btn:hover{ background:#f1f5f9 }
+    .dark .btn{ border-color:#334155 }
+    .glass{ background:rgba(255,255,255,.8); backdrop-filter:blur(8px) }
+    .dark .glass{ background:rgba(15,23,42,.6) }
+    .tab-active{ color:var(--primary); border-color:var(--primary) }
+    .kpi{ border:1px solid rgba(148,163,184,.35); border-radius:1rem; padding:1rem }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100 transition-colors">
+
+  <!-- Top bar -->
+  <header class="sticky top-0 z-40 border-b border-slate-200/80 dark:border-slate-800/80 bg-white/80 dark:bg-slate-900/70 backdrop-blur">
+    <div class="max-w-7xl mx-auto px-4 py-3 flex items-center gap-3">
+      <div class="w-9 h-9 rounded-lg flex items-center justify-center" style="background:var(--primary);color:white;font-weight:700">TI</div>
+      <div class="leading-tight">
+        <div class="font-bold text-lg" id="brand">Thabat IT</div>
+        <div class="text-xs text-slate-500 dark:text-slate-400">Operations Dashboard</div>
+      </div>
+      <div class="ms-auto flex flex-wrap items-center gap-2">
+        <button id="themeBtn" class="btn text-sm">Light/Dark</button>
+        <button id="exportBtn" class="btn text-sm">Export JSON</button>
+        <label class="btn text-sm cursor-pointer">Import JSON
+          <input id="importFile" type="file" accept="application/json" class="hidden" />
+        </label>
+        <button id="clearBtn" class="btn text-sm text-red-600 border-red-300">Clear All</button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Tabs -->
+  <main class="max-w-7xl mx-auto px-4 py-6 space-y-6">
+    <nav class="flex flex-wrap gap-2">
+      <button data-tab="dashboard" class="btn tab-active">Dashboard</button>
+      <button data-tab="tickets"   class="btn">Tickets</button>
+      <button data-tab="assets"    class="btn">Assets</button>
+      <button data-tab="people"    class="btn">People</button>
+      <button data-tab="settings"  class="btn">Settings</button>
+    </nav>
+
+    <!-- Dashboard -->
+    <section id="tab-dashboard" class="space-y-6">
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div class="kpi"><div class="text-xs text-slate-500">Total Tickets</div><div id="k-total" class="text-3xl font-bold mt-1">0</div></div>
+        <div class="kpi"><div class="text-xs text-slate-500">Open</div><div id="k-open" class="text-3xl font-bold mt-1">0</div></div>
+        <div class="kpi"><div class="text-xs text-slate-500">SLA Breached</div><div id="k-breach" class="text-3xl font-bold mt-1">0</div></div>
+        <div class="kpi"><div class="text-xs text-slate-500">Resolved (24h)</div><div id="k-24h" class="text-3xl font-bold mt-1">0</div></div>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <div class="glass rounded-2xl p-5 border border-slate-200/70 dark:border-slate-800/70 lg:col-span-2">
+          <div class="flex items-center justify-between mb-3">
+            <h3 class="font-semibold">Tickets by Status</h3>
+            <span class="text-xs text-slate-500">Chart.js</span>
+          </div>
+          <canvas id="statusChart" height="120"></canvas>
+        </div>
+        <div class="glass rounded-2xl p-5 border border-slate-200/70 dark:border-slate-800/70">
+          <h3 class="font-semibold mb-2">SLA Compliance</h3>
+          <div class="h-3 w-full bg-slate-200 dark:bg-slate-800 rounded-full overflow-hidden">
+            <div id="slaOk" class="h-3 rounded-full" style="background:var(--accent); width:0%"></div>
+          </div>
+          <div id="slaLabel" class="text-xs text-slate-500 mt-2">—</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Tickets -->
+    <section id="tab-tickets" class="space-y-4 hidden">
+      <details class="glass rounded-2xl p-5 border border-slate-200/70 dark:border-slate-800/70">
+        <summary class="cursor-pointer font-semibold">Add / Edit Ticket</summary>
+        <form id="fTicket" class="grid grid-cols-1 md:grid-cols-3 gap-3 mt-4">
+          <input name="no" class="px-3 py-2 rounded-lg border dark:border-slate-700" placeholder="Ticket No (e.g., T-1001)" required />
+          <input name="subject" class="px-3 py-2 rounded-lg border dark:border-slate-700 md:col-span-2" placeholder="Subject" required />
+          <select name="priority" class="px-3 py-2 rounded-lg border dark:border-slate-700">
+            <option value="low">Low</option><option value="med">Medium</option>
+            <option value="high">High</option><option value="crit">Critical</option>
+          </select>
+          <select name="status" class="px-3 py-2 rounded-lg border dark:border-slate-700">
+            <option value="open">Open</option><option value="in_progress">In Progress</option>
+            <option value="on_hold">On Hold</option><option value="resolved">Resolved</option><option value="closed">Closed</option>
+          </select>
+          <input name="assignee" class="px-3 py-2 rounded-lg border dark:border-slate-700" placeholder="Assignee" />
+          <input name="site" class="px-3 py-2 rounded-lg border dark:border-slate-700" placeholder="Location" />
+          <input name="created" type="datetime-local" class="px-3 py-2 rounded-lg border dark:border-slate-700" />
+          <textarea name="description" class="px-3 py-2 rounded-lg border dark:border-slate-700 md:col-span-3" rows="2" placeholder="Description"></textarea>
+
+          <div class="md:col-span-3 flex gap-2">
+            <button class="btn bg-sky-600 text-white border-sky-600">Save</button>
+            <button type="reset" class="btn">Reset</button>
+          </div>
+          <input type="hidden" name="__id" />
+        </form>
+      </details>
+
+      <div class="flex gap-2">
+        <input id="tSearch" class="px-3 py-2 rounded-lg border dark:border-slate-700 w-full" placeholder="Search tickets..." />
+        <select id="tFilter" class="px-3 py-2 rounded-lg border dark:border-slate-700">
+          <option value="">All Status</option><option value="open">open</option><option value="in_progress">in_progress</option><option value="on_hold">on_hold</option><option value="resolved">resolved</option><option value="closed">closed</option>
+        </select>
+      </div>
+      <div class="glass rounded-2xl p-0 border border-slate-200/70 dark:border-slate-800/70 overflow-auto">
+        <table class="min-w-full text-sm">
+          <thead class="bg-slate-100 dark:bg-slate-800/40 text-slate-600 dark:text-slate-300">
+            <tr><th class="p-3 text-left">#</th><th class="p-3 text-left">Subject</th><th class="p-3">Priority</th><th class="p-3">Status</th><th class="p-3">Created</th><th class="p-3">Assignee</th><th class="p-3">Location</th><th class="p-3">Actions</th></tr>
+          </thead>
+          <tbody id="tBody" class="divide-y divide-slate-200/70 dark:divide-slate-800/70"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- Assets -->
+    <section id="tab-assets" class="space-y-4 hidden">
+      <details class="glass rounded-2xl p-5 border border-slate-200/70 dark:border-slate-800/70">
+        <summary class="cursor-pointer font-semibold">Add / Edit Asset</summary>
+        <form id="fAsset" class="grid grid-cols-1 md:grid-cols-4 gap-3 mt-4">
+          <input name="tag" class="px-3 py-2 rounded-lg border dark:border-slate-700" placeholder="Asset Tag" required />
+          <input name="model" class="px-3 py-2 rounded-lg border dark:border-slate-700" placeholder="Model" required />
+          <input name="user" class="px-3 py-2 rounded-lg border dark:border-slate-700" placeholder="User" />
+          <select name="status" class="px-3 py-2 rounded-lg border dark:border-slate-700">
+            <option value="in_use">In Use</option><option value="spare">Spare</option><option value="repair">Repair</option><option value="retired">Retired</option>
+          </select>
+
+          <div class="md:col-span-4 flex gap-2">
+            <button class="btn bg-emerald-600 text-white border-emerald-600">Save</button>
+            <button type="reset" class="btn">Reset</button>
+          </div>
+          <input type="hidden" name="__id" />
+        </form>
+      </details>
+
+      <div class="glass rounded-2xl p-0 border border-slate-200/70 dark:border-slate-800/70 overflow-auto">
+        <table class="min-w-full text-sm">
+          <thead class="bg-slate-100 dark:bg-slate-800/40 text-slate-600 dark:text-slate-300">
+            <tr><th class="p-3 text-left">Tag</th><th class="p-3 text-left">Model</th><th class="p-3">User</th><th class="p-3">Status</th><th class="p-3">Actions</th></tr>
+          </thead>
+          <tbody id="aBody" class="divide-y divide-slate-200/70 dark:divide-slate-800/70"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- People -->
+    <section id="tab-people" class="space-y-4 hidden">
+      <details class="glass rounded-2xl p-5 border border-slate-200/70 dark:border-slate-800/70">
+        <summary class="cursor-pointer font-semibold">Add / Edit Person</summary>
+        <form id="fPerson" class="grid grid-cols-1 md:grid-cols-4 gap-3 mt-4">
+          <input name="name" class="px-3 py-2 rounded-lg border dark:border-slate-700" placeholder="Name" required />
+          <input name="email" type="email" class="px-3 py-2 rounded-lg border dark:border-slate-700" placeholder="Email" />
+          <input name="dept" class="px-3 py-2 rounded-lg border dark:border-slate-700" placeholder="Department" />
+          <input name="phone" class="px-3 py-2 rounded-lg border dark:border-slate-700" placeholder="Phone/Ext" />
+
+          <div class="md:col-span-4 flex gap-2">
+            <button class="btn bg-violet-600 text-white border-violet-600">Save</button>
+            <button type="reset" class="btn">Reset</button>
+          </div>
+          <input type="hidden" name="__id" />
+        </form>
+      </details>
+
+      <div class="glass rounded-2xl p-0 border border-slate-200/70 dark:border-slate-800/70 overflow-auto">
+        <table class="min-w-full text-sm">
+          <thead class="bg-slate-100 dark:bg-slate-800/40 text-slate-600 dark:text-slate-300">
+            <tr><th class="p-3 text-left">Name</th><th class="p-3 text-left">Email</th><th class="p-3">Department</th><th class="p-3">Phone</th><th class="p-3">Actions</th></tr>
+          </thead>
+          <tbody id="pBody" class="divide-y divide-slate-200/70 dark:divide-slate-800/70"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- Settings -->
+    <section id="tab-settings" class="space-y-4 hidden">
+      <div class="glass rounded-2xl p-5 border border-slate-200/70 dark:border-slate-800/70">
+        <h3 class="font-semibold mb-2">General Settings</h3>
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+          <label class="text-sm">SLA hours to resolve
+            <input id="slaHours" type="number" min="1" class="w-full mt-1 px-3 py-2 rounded-lg border dark:border-slate-700" />
+          </label>
+          <label class="text-sm">Brand color
+            <input id="brandColor" type="color" class="w-full mt-1 h-10 rounded" />
+          </label>
+          <label class="text-sm">Interface direction
+            <select id="dirSel" class="w-full mt-1 px-3 py-2 rounded-lg border dark:border-slate-700">
+              <option value="ltr">LTR (English)</option>
+              <option value="rtl">RTL (Arabic)</option>
+            </select>
+          </label>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    // ===== IndexedDB =====
+    const DB_NAME='thabat_it_db_clean', DB_VER=1; let db;
+    function openDB(){
+      return new Promise((res,rej)=>{
+        const r=indexedDB.open(DB_NAME, DB_VER);
+        r.onupgradeneeded=e=>{
+          const d=e.target.result;
+          if(!d.objectStoreNames.contains('tickets')) d.createObjectStore('tickets',{keyPath:'id',autoIncrement:true});
+          if(!d.objectStoreNames.contains('assets'))  d.createObjectStore('assets',{keyPath:'id',autoIncrement:true});
+          if(!d.objectStoreNames.contains('people'))  d.createObjectStore('people',{keyPath:'id',autoIncrement:true});
+          if(!d.objectStoreNames.contains('settings'))d.createObjectStore('settings',{keyPath:'key'});
+        };
+        r.onsuccess=()=>{db=r.result;res();}; r.onerror=()=>rej(r.error);
+      });
+    }
+    function tx(store,mode='readonly'){ return db.transaction(store,mode).objectStore(store); }
+    const idb={
+      all:(s)=>new Promise((res,rej)=>{const q=tx(s).getAll(); q.onsuccess=()=>res(q.result); q.onerror=()=>rej(q.error);}),
+      add:(s,v)=>new Promise((res,rej)=>{const q=tx(s,'readwrite').add(v); q.onsuccess=()=>res(q.result); q.onerror=()=>rej(q.error);}),
+      put:(s,v)=>new Promise((res,rej)=>{const q=tx(s,'readwrite').put(v); q.onsuccess=()=>res(); q.onerror=()=>rej(q.error);}),
+      del:(s,k)=>new Promise((res,rej)=>{const q=tx(s,'readwrite').delete(k); q.onsuccess=()=>res(); q.onerror=()=>rej(q.error);}),
+      get:(s,k)=>new Promise((res,rej)=>{const q=tx(s).get(k); q.onsuccess=()=>res(q.result); q.onerror=()=>rej(q.error);})
+    };
+
+    // ===== Settings seed (no demo data) =====
+    async function ensureSettings(){
+      const s=await idb.get('settings','main');
+      if(!s){
+        await idb.put('settings',{key:'main',slaHours:24,primary:'#0EA5E9',dir:'ltr'});
+      }
+    }
+
+    // ===== Helpers =====
+    const $=(sel)=>document.querySelector(sel);
+    const fmt=(iso)=> (iso||'').replace('T',' ').slice(0,16);
+    const pColor={low:'#22C55E',med:'#3B82F6',high:'#F59E0B',crit:'#EF4444'};
+    const isClosed=(s)=>s==='resolved'||s==='closed';
+    const breached=(t,sla)=>!isClosed(t.status)&&((Date.now()-new Date(t.created).getTime())/36e5>sla);
+
+    // ===== Dashboard =====
+    let stChart;
+    async function renderDashboard(){
+      const [tickets,sets]=await Promise.all([idb.all('tickets'), idb.get('settings','main')]);
+      const total=tickets.length;
+      const open=tickets.filter(t=>!isClosed(t.status)).length;
+      const breach=tickets.filter(t=>breached(t,sets.slaHours)).length;
+      const last24=tickets.filter(t=>isClosed(t.status)&&((Date.now()-new Date(t.created))/36e5)<=24).length;
+      $('#k-total').textContent=total; $('#k-open').textContent=open; $('#k-breach').textContent=breach; $('#k-24h').textContent=last24;
+      const ok=Math.max(0,open-breach), pct=Math.round((ok/Math.max(1,open))*100);
+      $('#slaOk').style.width=pct+'%'; $('#slaLabel').textContent=`${pct}% within SLA — ${ok}/${open}`;
+
+      const byS=tickets.reduce((m,t)=>(m[t.status]=(m[t.status]||0)+1,m),{});
+      if(stChart) stChart.destroy();
+      stChart=new Chart($('#statusChart'),{
+        type:'bar',
+        data:{labels:Object.keys(byS),datasets:[{data:Object.values(byS),backgroundColor:'rgba(14,165,233,.9)'}]},
+        options:{responsive:true,plugins:{legend:{display:false}},scales:{y:{beginAtZero:true}}}
+      });
+    }
+
+    // ===== Tickets CRUD =====
+    const fTicket=$('#fTicket'), tBody=$('#tBody'), tSearch=$('#tSearch'), tFilter=$('#tFilter');
+    function ticketRow(r){
+      return `<tr class="hover:bg-slate-50/60 dark:hover:bg-slate-800/40">
+        <td class="p-3 text-slate-500">${r.no}</td>
+        <td class="p-3">${r.subject||''}</td>
+        <td class="p-3"><span class="px-2 py-1 rounded-full text-[11px]" style="background:${pColor[r.priority]}22;color:${pColor[r.priority]}">${(r.priority||'').toUpperCase()}</span></td>
+        <td class="p-3">${r.status}</td>
+        <td class="p-3 text-slate-500">${fmt(r.created)}</td>
+        <td class="p-3">${r.assignee||''}</td>
+        <td class="p-3">${r.site||''}</td>
+        <td class="p-3">
+          <button class="text-sky-600 hover:underline" data-edit="${r.id}">Edit</button>
+          <button class="text-red-600 hover:underline ms-2" data-del="${r.id}">Delete</button>
+        </td>
+      </tr>`;
+    }
+    async function renderTickets(){
+      const all=await idb.all('tickets');
+      const rows=all
+        .filter(r=>!tFilter.value||r.status===tFilter.value)
+        .filter(r=>!tSearch.value||JSON.stringify(r).toLowerCase().includes(tSearch.value.toLowerCase()))
+        .sort((a,b)=> String(b.no).localeCompare(String(a.no)));
+      tBody.innerHTML=rows.map(ticketRow).join('');
+      tBody.querySelectorAll('[data-edit]').forEach(b=>b.onclick=async()=>{
+        const id=Number(b.dataset.edit); const r=(await idb.all('tickets')).find(x=>x.id===id);
+        fTicket.no.value=r.no||''; fTicket.subject.value=r.subject||'';
+        fTicket.priority.value=r.priority||'low'; fTicket.status.value=r.status||'open';
+        fTicket.assignee.value=r.assignee||''; fTicket.site.value=r.site||'';
+        fTicket.created.value=r.created? r.created.slice(0,16):''; fTicket.description.value=r.description||'';
+        fTicket.__id.value=id;
+        fTicket.closest('details').open=true; window.scrollTo({top:fTicket.closest('details').offsetTop-20,behavior:'smooth'});
+      });
+      tBody.querySelectorAll('[data-del]').forEach(b=>b.onclick=async()=>{
+        if(!confirm('Delete this ticket?')) return;
+        await idb.del('tickets',Number(b.dataset.del)); await renderTickets(); await renderDashboard();
+      });
+    }
+    fTicket.onsubmit=async(e)=>{
+      e.preventDefault();
+      const d=Object.fromEntries(new FormData(fTicket).entries());
+      const item={no:d.no.trim(),subject:d.subject.trim(),priority:d.priority,status:d.status,
+        assignee:d.assignee.trim(),site:d.site.trim(),
+        created:(d.created?new Date(d.created):new Date()).toISOString(),description:d.description.trim()};
+      if(d.__id){ item.id=Number(d.__id); await idb.put('tickets',item);} else { await idb.add('tickets',item);}
+      fTicket.reset(); fTicket.__id.value='';
+      await renderTickets(); await renderDashboard();
+    };
+    tSearch.oninput=renderTickets; tFilter.oninput=renderTickets;
+
+    // ===== Assets CRUD =====
+    const fAsset=$('#fAsset'), aBody=$('#aBody');
+    function assetRow(r){
+      return `<tr class="hover:bg-slate-50/60 dark:hover:bg-slate-800/40">
+        <td class="p-3 text-slate-500">${r.tag}</td><td class="p-3">${r.model}</td><td class="p-3">${r.user||''}</td>
+        <td class="p-3">${r.status}</td>
+        <td class="p-3"><button class="text-sky-600 hover:underline" data-ae="${r.id}">Edit</button>
+        <button class="text-red-600 hover:underline ms-2" data-ad="${r.id}">Delete</button></td></tr>`;
+    }
+    async function renderAssets(){
+      const rows=(await idb.all('assets')).sort((a,b)=> String(a.tag).localeCompare(String(b.tag)));
+      aBody.innerHTML=rows.map(assetRow).join('');
+      aBody.querySelectorAll('[data-ae]').forEach(b=>b.onclick=async()=>{
+        const id=Number(b.dataset.ae); const r=(await idb.all('assets')).find(x=>x.id===id);
+        fAsset.tag.value=r.tag||''; fAsset.model.value=r.model||''; fAsset.user.value=r.user||''; fAsset.status.value=r.status||'in_use';
+        fAsset.__id.value=id;
+        fAsset.closest('details').open=true;
+      });
+      aBody.querySelectorAll('[data-ad]').forEach(b=>b.onclick=async()=>{
+        if(!confirm('Delete this asset?')) return; await idb.del('assets',Number(b.dataset.ad)); await renderAssets();
+      });
+    }
+    fAsset.onsubmit=async(e)=>{
+      e.preventDefault();
+      const d=Object.fromEntries(new FormData(fAsset).entries());
+      const item={tag:d.tag.trim(),model:d.model.trim(),user:d.user.trim(),status:d.status};
+      if(d.__id){ item.id=Number(d.__id); await idb.put('assets',item);} else { await idb.add('assets',item);}
+      fAsset.reset(); fAsset.__id.value='';
+      await renderAssets();
+    };
+
+    // ===== People CRUD =====
+    const fPerson=$('#fPerson'), pBody=$('#pBody');
+    function personRow(r){
+      return `<tr class="hover:bg-slate-50/60 dark:hover:bg-slate-800/40">
+        <td class="p-3">${r.name}</td><td class="p-3 text-slate-500">${r.email||''}</td><td class="p-3">${r.dept||''}</td><td class="p-3">${r.phone||''}</td>
+        <td class="p-3"><button class="text-sky-600 hover:underline" data-pe="${r.id}">Edit</button>
+        <button class="text-red-600 hover:underline ms-2" data-pd="${r.id}">Delete</button></td></tr>`;
+    }
+    async function renderPeople(){
+      const rows=(await idb.all('people')).sort((a,b)=> String(a.name).localeCompare(String(b.name)));
+      pBody.innerHTML=rows.map(personRow).join('');
+      pBody.querySelectorAll('[data-pe]').forEach(b=>b.onclick=async()=>{
+        const id=Number(b.dataset.pe); const r=(await idb.all('people')).find(x=>x.id===id);
+        fPerson.name.value=r.name||''; fPerson.email.value=r.email||''; fPerson.dept.value=r.dept||''; fPerson.phone.value=r.phone||'';
+        fPerson.__id.value=id;
+        fPerson.closest('details').open=true;
+      });
+      pBody.querySelectorAll('[data-pd]').forEach(b=>b.onclick=async()=>{
+        if(!confirm('Delete this person?')) return; await idb.del('people',Number(b.dataset.pd)); await renderPeople();
+      });
+    }
+    fPerson.onsubmit=async(e)=>{
+      e.preventDefault();
+      const d=Object.fromEntries(new FormData(fPerson).entries());
+      const item={name:d.name.trim(),email:d.email.trim(),dept:d.dept.trim(),phone:d.phone.trim()};
+      if(d.__id){ item.id=Number(d.__id); await idb.put('people',item);} else { await idb.add('people',item);}
+      fPerson.reset(); fPerson.__id.value='';
+      await renderPeople();
+    };
+
+    // ===== Settings =====
+    const themeBtn=$('#themeBtn'), brandColor=$('#brandColor'), dirSel=$('#dirSel'), slaHours=$('#slaHours');
+    themeBtn.onclick=()=>document.documentElement.classList.toggle('dark');
+    async function bindSettings(){
+      const s=await idb.get('settings','main');
+      brandColor.value=s.primary; dirSel.value=s.dir; slaHours.value=s.slaHours;
+      document.documentElement.dir=s.dir; document.documentElement.style.setProperty('--primary', s.primary);
+      brandColor.oninput=async e=>{ s.primary=e.target.value; await idb.put('settings',s); document.documentElement.style.setProperty('--primary', s.primary); };
+      slaHours.oninput =async e=>{ s.slaHours=Math.max(1,Number(e.target.value||24)); await idb.put('settings',s); await renderDashboard(); };
+      dirSel.oninput   =async e=>{ s.dir=e.target.value; await idb.put('settings',s); document.documentElement.dir=s.dir; };
+    }
+
+    // ===== Export / Import =====
+    $('#exportBtn').onclick=async()=>{
+      const data={ settings:await idb.get('settings','main'), tickets:await idb.all('tickets'), assets:await idb.all('assets'), people:await idb.all('people') };
+      const a=document.createElement('a');
+      a.href=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));
+      a.download='thabat-it-dashboard.json'; a.click();
+    };
+    $('#importFile')?.addEventListener('change', async (e)=>{
+      const f=e.target.files[0]; if(!f) return;
+      const data=JSON.parse(await f.text());
+      // clear old
+      for(const t of await idb.all('tickets')) await idb.del('tickets',t.id);
+      for(const a of await idb.all('assets'))  await idb.del('assets',a.id);
+      for(const p of await idb.all('people'))  await idb.del('people',p.id);
+      if(data.settings) await idb.put('settings',{key:'main',...data.settings});
+      for(const t of (data.tickets||[])) await idb.add('tickets',t);
+      for(const a of (data.assets||[]))  await idb.add('assets',a);
+      for(const p of (data.people||[]))  await idb.add('people',p);
+      await bindSettings(); await renderDashboard(); await renderTickets(); await renderAssets(); await renderPeople();
+      e.target.value='';
+    });
+
+    // ===== Clear All =====
+    $('#clearBtn').onclick=async()=>{
+      if(!confirm('تفريغ جميع البيانات من هذا المتصفح؟')) return;
+      for (const t of await idb.all('tickets')) await idb.del('tickets', t.id);
+      for (const a of await idb.all('assets'))  await idb.del('assets',  a.id);
+      for (const p of await idb.all('people'))  await idb.del('people',  p.id);
+      await renderDashboard(); await renderTickets(); await renderAssets(); await renderPeople();
+      alert('تم التفريغ.');
+    };
+
+    // ===== Tabs =====
+    const tabs=['dashboard','tickets','assets','people','settings'];
+    document.querySelectorAll('nav [data-tab]').forEach(btn=>{
+      btn.onclick=()=>{
+        const name=btn.dataset.tab;
+        tabs.forEach(t=>{
+          document.getElementById('tab-'+t).classList.toggle('hidden', t!==name);
+          document.querySelector(`[data-tab="${t}"]`).classList.toggle('tab-active', t===name);
+        });
+      };
+    });
+
+    // ===== Boot =====
+    (async function(){
+      await openDB();
+      await ensureSettings();
+      await bindSettings();
+      await renderDashboard();
+      await renderTickets();
+      await renderAssets();
+      await renderPeople();
+    })();
+  </script>
+</body>
+</html>
